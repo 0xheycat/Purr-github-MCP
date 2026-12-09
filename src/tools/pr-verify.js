@@ -8,6 +8,14 @@ import {
 } from '../github.js';
 import { validateBranch, validateRepo } from '../security.js';
 
+function safeParseJson(text, fallback = {}) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fallback;
+  }
+}
+
 function packageManagerFromFiles(files) {
   const paths = new Set(files.map((file) => file.path));
   if (paths.has('bun.lockb') || paths.has('bun.lock')) return 'bun';
@@ -252,7 +260,7 @@ export const prAndVerifyTools = [
         listRootTree(ctx, owner, repo, ref),
         getFileContentOrNull(ctx, owner, repo, 'package.json', ref),
       ]);
-      const pkg = packageFile ? JSON.parse(packageFile.content) : {};
+      const pkg = packageFile ? safeParseJson(packageFile.content) : {};
       const packageManager = packageManagerFromFiles(tree);
       return textResult({
         repo: `${owner}/${repo}`,
@@ -356,7 +364,7 @@ export const prAndVerifyTools = [
         listRootTree(ctx, owner, repo, args.head),
         getFileContentOrNull(ctx, owner, repo, 'package.json', args.head),
       ]);
-      const pkg = packageFile ? JSON.parse(packageFile.content) : {};
+      const pkg = packageFile ? safeParseJson(packageFile.content) : {};
       const packageManager = packageManagerFromFiles(tree);
       const files = (compare.files ?? []).map((file) => file.filename);
       return textResult({

@@ -44,6 +44,10 @@ export function bytesToHex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+export function randomUuid() {
+  return webCrypto.randomUUID();
+}
+
 export function randomToken(byteLength = 24) {
   const bytes = new Uint8Array(byteLength);
   webCrypto.getRandomValues(bytes);

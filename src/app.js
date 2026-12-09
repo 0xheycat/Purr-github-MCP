@@ -1,5 +1,5 @@
 import { loadConfig, resolveOrigin } from './config.js';
-import { timingSafeEqualText } from './crypto.js';
+import { randomUuid, timingSafeEqualText } from './crypto.js';
 import {
   decorateGithubInitialize,
   decorateGithubToolResult,
@@ -226,7 +226,7 @@ export async function handleFetch(request, envSource = globalThis.process?.env ?
     if (!auth.ok) {
       return jsonResponse(config, auth.status, { error: auth.error }, auth.headers);
     }
-    const sessionId = globalThis.crypto.randomUUID();
+    const sessionId = randomUuid();
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       start(controller) {
