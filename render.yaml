@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: purr-github-mcp
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: SERVER_TOKEN
+        generateValue: true
+      - key: OAUTH_OWNER_CODE
+        sync: false

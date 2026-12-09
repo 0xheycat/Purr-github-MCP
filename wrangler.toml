@@ -1,0 +1,13 @@
+name = "purr-github-mcp"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Configure secrets with:
+#   npx wrangler secret put GITHUB_TOKEN
+#   npx wrangler secret put SERVER_TOKEN
+# Optional:
+#   npx wrangler secret put OAUTH_OWNER_CODE
+#   npx wrangler secret put GITHUB_APP_CLIENT_ID
+#   npx wrangler secret put GITHUB_APP_CLIENT_SECRET
+#   npx wrangler secret put GITHUB_APP_WEBHOOK_SECRET

@@ -1,37 +1,38 @@
 {
   "name": "purr-github-mcp",
-  "version": "1.0.0",
-  "description": "OAuth-discoverable Bearer-auth GitHub MCP server for ChatGPT, Notion, agents, and cloud deployment.",
+  "version": "2.0.0",
+  "description": "Zero-dependency, edge-native GitHub MCP server with OAuth 2.1 + PKCE, GitHub App login, and 40 GitHub tools for ChatGPT, Claude, Cursor, Codex, Gemini CLI, and Cloudflare Workers.",
   "type": "module",
   "private": false,
-  "packageManager": "npm@10.5.1",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/app.js",
+    "./worker": "./src/worker.js",
+    "./node": "./src/index.js"
+  },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=20.0.0"
   },
   "scripts": {
-    "start": "node --import ./src/debug-preload.js src/oauth-wrapper.js",
-    "start:bare": "node src/server.js",
-    "dev": "NODE_ENV=development node --watch --import ./src/debug-preload.js src/oauth-wrapper.js",
-    "dev:bare": "NODE_ENV=development node --watch src/server.js",
-    "check": "node --check src/server.js && node --check src/mcp-app.js && node --check src/oauth-wrapper.js && node --check src/debug-preload.js && node --check src/oauth/crypto.js && node --check src/oauth/outbound.js && node --check src/oauth/scopes.js && node --check src/oauth/service.js && node --check src/oauth/store.js && node --check src/oauth/proxy.js && node --check src/oauth/http.js && node --check src/oauth/runtime.js && node --check src/github-auth/provider.js && node --check src/github-auth/service.js && node --check src/github-auth/bound-service.js && node --check src/github-auth/webhooks.js && node scripts/mcp-app-test.mjs && node scripts/oauth-test.mjs && node scripts/github-auth-test.mjs && node scripts/github-routing-test.mjs && node scripts/github-lifecycle-test.mjs && node scripts/pr-lifecycle-test.mjs && node scripts/oauth-wrapper-isolated-test.mjs && node scripts/smoke-test.mjs",
-    "smoke": "node scripts/smoke-test.mjs",
-    "test:mcp-app": "node scripts/mcp-app-test.mjs",
-    "test:oauth": "node scripts/oauth-test.mjs && node scripts/github-auth-test.mjs && node scripts/github-routing-test.mjs && node scripts/github-lifecycle-test.mjs && node scripts/oauth-wrapper-isolated-test.mjs"
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check src/config.js src/crypto.js src/security.js src/github.js src/zip.js src/oauth.js src/mcp-app.js src/app.js src/worker.js src/index.js src/tools/index.js src/tools/read.js src/tools/write.js src/tools/pr-verify.js && node --test tests/*.test.mjs",
+    "deploy:cf": "npx wrangler deploy"
   },
-  "dependencies": {
-    "@octokit/oauth-app": "^8.0.3",
-    "@octokit/webhooks": "^14.0.0"
-  },
+  "dependencies": {},
   "keywords": [
     "mcp",
+    "mcp-server",
     "github",
-    "notion",
+    "github-mcp",
+    "oauth2",
+    "pkce",
+    "cloudflare-workers",
+    "serverless",
     "chatgpt",
-    "oauth",
-    "bearer-token",
-    "manufact",
-    "agent-tools",
-    "automation"
+    "claude",
+    "ai-agents"
   ],
   "author": "0xheycat",
   "license": "MIT"

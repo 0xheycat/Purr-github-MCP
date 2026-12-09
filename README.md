@@ -1,264 +1,276 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Purr GitHub MCP" width="560" />
+  <img src="assets/logo.jpg" alt="Purr GitHub MCP" width="100%" />
+</p>
+
+<h1 align="center">Purr GitHub MCP</h1>
+
+<p align="center">
+  <strong>Zero-dependency, edge-native GitHub MCP server with stateless OAuth 2.1 + PKCE and all 40 GitHub tools.</strong><br/>
+  Runs under <strong>10ms CPU</strong> on Cloudflare Workers Free Tier and deploys anywhere — built for every AI agent.
 </p>
 
 <p align="center">
-  <strong>Self-hosted GitHub MCP server for ChatGPT, Notion, and coding agents.</strong><br>
-  Repository inspection, safe file changes, commits, and pull requests through a guarded HTTP tool layer.
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#one-click-deploy">Deploy</a> ·
+  <a href="#connect-your-ai-agent">Connect Agent</a> ·
+  <a href="#authentication">Authentication</a> ·
+  <a href="#40-github-tools">40 Tools</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#security">Security</a>
 </p>
 
 <p align="center">
-  <img alt="runtime" src="https://img.shields.io/badge/runtime-Node.js%2022+-3C873A?logo=node.js&logoColor=white" />
-  <img alt="protocol" src="https://img.shields.io/badge/protocol-MCP-7C3AED" />
-  <img alt="auth" src="https://img.shields.io/badge/auth-OAuth%202.1%20%2B%20PKCE-111827" />
-  <a href="https://github.com/0xheycat/Purr-github-MCP/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/0xheycat/Purr-github-MCP?logo=github&color=F59E0B" /></a>
-  <a href="https://0xheycat.xyz/work/purr-github"><img alt="project" src="https://img.shields.io/badge/project-0xheycat.xyz-7C3AED" /></a>
-  <img alt="license" src="https://img.shields.io/badge/license-MIT-F59E0B" />
+  <img alt="Dependencies" src="https://img.shields.io/badge/dependencies-0-10B981?style=flat-square" />
+  <img alt="GitHub Tools" src="https://img.shields.io/badge/GitHub%20tools-40-7C3AED?style=flat-square" />
+  <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare%20Workers-%3C10ms%20CPU-F38020?style=flat-square&logo=cloudflare&logoColor=white" />
+  <img alt="Auth" src="https://img.shields.io/badge/auth-OAuth%202.1%20%2B%20PKCE%20%2B%20PAT-111827?style=flat-square" />
+  <img alt="Runtime" src="https://img.shields.io/badge/runtime-Edge%20%7C%20Node%2020%2B-3C873A?style=flat-square&logo=node.js&logoColor=white" />
+  <img alt="ProdSeal" src="https://img.shields.io/badge/ProdSeal-100%2F100%20SHIP%20READY-059669?style=flat-square" />
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-09090B?style=flat-square" />
 </p>
 
-## What it provides
+---
 
-- MCP over HTTP at `POST /mcp`.
-- ChatGPT OAuth 2.1 authorization-code flow with mandatory PKCE S256.
-- GitHub App browser login for per-user GitHub credentials.
-- Legacy Bearer and owner-token compatibility routes.
-- 40 GitHub tools with the existing safety policies preserved, including pull request lifecycle, checks, review threads, reviewer requests, and branch updates.
-- Durable encrypted OAuth and GitHub credential storage.
-- Refresh-token rotation, single-flight GitHub refresh, and signed revocation webhooks.
-- Protected-branch, repository allowlist, payload, path, and secret-scanning guards.
+## Key Capabilities
 
-The GitHub tool registry and handlers remain in `src/server.js`. OAuth, user identity, and credential selection are implemented by the public wrapper without rewriting those tools.
+- **Zero Dependencies, Pure Web Standards**: Built exclusively on native `fetch`, `crypto.subtle`, and `DecompressionStream`. No `node_modules`, no child processes, no database, and no persistent disk volume.
+- **Edge-Native (`<10ms` CPU)**: Runs effortlessly within Cloudflare Workers Free Tier (100k req/day) with zero cold start, and shares the exact same core across Node.js, Docker, Render, Railway, Koyeb, and Fly.io.
+- **Universal OAuth 2.1 + PKCE S256**: Stateless AES-256-GCM sealed tokens with full RFC 9728 Protected Resource Metadata, RFC 8414 Authorization Server Metadata, RFC 7591 Dynamic Client Registration (`/oauth/register`), optional GitHub App login, and direct PAT passthrough.
+- **Complete 40-Tool GitHub Surface**: Full coverage across repositories, branches, atomic multi-file commits, unified diffs, pure-JS ZIP extraction, GraphQL PR review threads, check runs, and deployment verification.
+- **Minimal Configuration**: Auto-detects `PUBLIC_BASE_URL` and OAuth endpoints from incoming requests and derives encryption keys automatically. Set just `GITHUB_TOKEN` + `SERVER_TOKEN` — or leave both blank for zero-config PAT passthrough.
+- **Practical Security, Zero Overguarding**: Protects credentials, blocks `.env`/private keys and path traversal, and validates HMAC webhooks without interfering with normal workflows, lockfiles, custom branches, or repo creation.
+
+---
+
+## Quick Start
+
+Deploy to **Cloudflare Workers Free Tier** in under 60 seconds:
+
+```sh
+git clone https://github.com/0xheycat/Purr-github-MCP.git
+cd Purr-github-MCP
+npx wrangler secret put GITHUB_TOKEN
+npx wrangler secret put SERVER_TOKEN
+npx wrangler deploy
+```
+
+Your MCP endpoint is live at `https://purr-github-mcp.<your-subdomain>.workers.dev/mcp` (health check at `/health`).
+
+### One-Click Deploy
+
+<p>
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/0xheycat/Purr-github-MCP"><img alt="Deploy to Cloudflare Workers" src="https://deploy.workers.cloudflare.com/button" height="32" /></a>&nbsp;
+  <a href="https://render.com/deploy?repo=https://github.com/0xheycat/Purr-github-MCP"><img alt="Deploy to Render" src="https://render.com/images/deploy-to-render-button.svg" height="32" /></a>&nbsp;
+  <a href="https://railway.com/template?repo=https://github.com/0xheycat/Purr-github-MCP"><img alt="Deploy on Railway" src="https://railway.com/button.svg" height="32" /></a>&nbsp;
+  <a href="https://app.koyeb.com/deploy?type=git&repository=github.com/0xheycat/Purr-github-MCP&branch=main&name=purr-github-mcp"><img alt="Deploy to Koyeb" src="https://www.koyeb.com/static/images/deploy/button.svg" height="32" /></a>
+</p>
+
+<details>
+<summary><strong>Other runtimes: Fly.io, Docker &amp; Local Node.js</strong></summary>
+
+```sh
+# Fly.io (256MB micro, auto-stop idle via fly.toml)
+fly launch --no-deploy && fly deploy
+
+# Docker (hardened non-root USER node + HEALTHCHECK)
+docker build -t purr-github-mcp .
+docker run -p 3000:3000 --env-file .env purr-github-mcp
+
+# Local Node.js 20+ (no npm install required)
+npm start
+```
+
+</details>
+
+---
+
+## Connect Your AI Agent
+
+Select your client below to expand its exact setup configuration:
+
+<details>
+<summary><img alt="ChatGPT Web" src="https://img.shields.io/badge/ChatGPT%20Web-OAuth%202.1%20%2B%20PKCE-10A37F?style=flat-square&logo=openai&logoColor=white" /> <strong>ChatGPT Web / Custom Apps</strong></summary>
+
+1. Open **ChatGPT → Settings → Connectors / Apps → Add MCP Server**.
+2. Set **MCP URL** to `https://<your-host>/mcp`.
+3. Select **OAuth** — ChatGPT auto-discovers `/.well-known/oauth-protected-resource` and registers via `/oauth/register`.
+4. Approve with `OAUTH_OWNER_CODE` (defaults to `SERVER_TOKEN`) or sign in via GitHub when GitHub App credentials are configured.
+
+</details>
+
+<details>
+<summary><img alt="Claude Web & Desktop" src="https://img.shields.io/badge/Claude-Web%20%26%20Desktop-D97757?style=flat-square&logo=anthropic&logoColor=white" /> <strong>Claude Web &amp; Claude Desktop</strong></summary>
+
+- **Claude Web:** Go to **Settings → Integrations → Add Custom Integration**, enter `https://<your-host>/mcp`, and complete the OAuth 2.1 PKCE login.
+- **Claude Desktop (`claude_desktop_config.json`):**
+
+```json
+{
+  "mcpServers": {
+    "purr-github": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://<your-host>/mcp", "--header", "Authorization: Bearer ${SERVER_TOKEN}"]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary><img alt="Cursor" src="https://img.shields.io/badge/Cursor-MCP-000000?style=flat-square&logo=cursor&logoColor=white" /> <img alt="Windsurf" src="https://img.shields.io/badge/Windsurf-MCP-0EA5E9?style=flat-square" /> <img alt="VS Code" src="https://img.shields.io/badge/VS%20Code%20%2F%20Cline-MCP-007ACC?style=flat-square&logo=visualstudiocode&logoColor=white" /> <strong>Cursor / Windsurf / VS Code / Cline (<code>.mcp.json</code>)</strong></summary>
+
+```json
+{
+  "mcpServers": {
+    "purr-github": {
+      "url": "https://<your-host>/mcp",
+      "headers": {
+        "Authorization": "Bearer <SERVER_TOKEN_OR_GITHUB_PAT>"
+      }
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary><img alt="OpenAI Codex CLI" src="https://img.shields.io/badge/Codex%20CLI-Streamable%20HTTP-111827?style=flat-square&logo=openai&logoColor=white" /> <strong>OpenAI Codex CLI</strong></summary>
+
+```sh
+codex mcp add purr-github --url https://<your-host>/mcp --bearer-token-env-var SERVER_TOKEN
+```
+
+</details>
+
+<details>
+<summary><img alt="Gemini CLI" src="https://img.shields.io/badge/Gemini%20CLI-Streamable%20HTTP-4285F4?style=flat-square&logo=googlegemini&logoColor=white" /> <strong>Gemini CLI (<code>~/.gemini/settings.json</code>)</strong></summary>
+
+```json
+{
+  "mcpServers": {
+    "purr-github": {
+      "httpUrl": "https://<your-host>/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SERVER_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary><img alt="Notion & Any MCP" src="https://img.shields.io/badge/Notion%20%26%20Any%20MCP-RFC%209728%20%2F%20PAT-374151?style=flat-square&logo=notion&logoColor=white" /> <strong>Notion &amp; Any Standard MCP Client</strong></summary>
+
+- **MCP Endpoint:** `https://<your-host>/mcp` (Streamable HTTP JSON-RPC 2.0)
+- **OAuth Discovery:** `GET /.well-known/oauth-protected-resource` &amp; `GET /.well-known/oauth-authorization-server`
+- **Health Check:** `curl https://<your-host>/health`
+
+</details>
+
+---
+
+## Authentication
+
+Choose the authentication mode that matches your workflow — no database or external session store needed:
+
+| Mode | Required Env Vars | Best For |
+| :--- | :--- | :--- |
+| **Owner OAuth 2.1 + Bearer** *(default)* | `GITHUB_TOKEN`, `SERVER_TOKEN` | Personal multi-agent setup across ChatGPT Web, Claude, Cursor, and CLIs |
+| **Multi-User GitHub App OAuth** | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | Teams or shared deployments with per-user GitHub browser login &amp; refresh rotation |
+| **Zero-Config PAT Passthrough** | *(none)* | Ephemeral / bring-your-own-token clients sending `Authorization: Bearer ghp_...` |
+
+<details>
+<summary><strong>Full Environment Reference (Optional Overrides)</strong></summary>
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `GITHUB_TOKEN` | — | Owner GitHub PAT for `SERVER_TOKEN` and Owner OAuth sessions |
+| `SERVER_TOKEN` | — | Private Bearer token and master secret for stateless AES-256-GCM OAuth tokens |
+| `OAUTH_OWNER_CODE` | `SERVER_TOKEN` | Short PIN entered on `/oauth/authorize` in web clients |
+| `GITHUB_APP_CLIENT_ID` | — | Enables multi-user GitHub OAuth redirect flow |
+| `GITHUB_APP_CLIENT_SECRET` | — | GitHub App OAuth client secret |
+| `GITHUB_APP_WEBHOOK_SECRET` | — | Verifies `X-Hub-Signature-256` on `POST /oauth/github/webhooks` |
+| `PUBLIC_BASE_URL` | Auto-detected | Override public origin behind a custom reverse proxy |
+| `ALLOWED_REPOS` | All repos | Comma-separated `owner/repo` allowlist |
+| `PROTECTED_BRANCHES` | Empty | Comma-separated branches to block direct commits |
+| `PORT` | `3000` | Node/Docker HTTP listen port (unused on Cloudflare Workers) |
+
+</details>
+
+---
+
+## 40 GitHub Tools
+
+Hierarchical OAuth scopes: `github.read` → `github.plan` → `github.write` → `github.admin` (legacy `repo` maps to `github.admin`).
+
+<details>
+<summary><strong><code>github.read</code> — 16 Read &amp; Inspection Tools</strong></summary>
+
+`read_operating_guide`, `get_authenticated_user`, `get_repository`, `list_issues`, `list_pull_requests`, `get_pull_request` *(10 sub-methods incl. GraphQL review threads, reviews, commits, &amp; check runs)*, `get_file`, `list_directory`, `get_files_batch`, `list_tree`, `compare_refs`, `list_commits`, `get_commit`, `list_branches`, `list_pull_request_files`, `search_code`
+
+</details>
+
+<details>
+<summary><strong><code>github.plan</code> — 3 Verification &amp; Audit Tools</strong></summary>
+
+`get_verification_plan`, `compare_and_verify_pr`, `verify_mcp_deploy`
+
+</details>
+
+<details>
+<summary><strong><code>github.write</code> — 18 Branch, Commit, Diff, ZIP &amp; PR Tools</strong></summary>
+
+`create_issue`, `create_branch`, `commit_small_text_files`, `create_branch_and_commit`, `commit_files`, `apply_unified_diff`, `create_branch_commit_pr`, `commit_zip_archive`, `commit_files_from_manifest_url`, `commit_large_file_from_url`, `update_file`, `create_pull_request`, `update_pull_request`, `update_pull_request_draft_state`, `request_pull_request_reviewers`, `update_pull_request_branch`, `comment_pull_request`, `create_verification_comment`
+
+</details>
+
+<details>
+<summary><strong><code>github.admin</code> — 3 Administrative Tools</strong></summary>
+
+`create_repository`, `delete_file`, `merge_pull_request`
+
+</details>
+
+---
 
 ## Architecture
 
-```text
-ChatGPT
-  -> Purr OAuth + PKCE
-  -> GitHub App browser authorization
-  -> encrypted GitHub user credential reference
-  -> public credential router
-  -> loopback-only existing MCP server
-  -> GitHub API as that user
+```mermaid
+flowchart LR
+  Clients["AI Agents (Web · Desktop · IDE · CLI)"] --> Core["Web-Standard Fetch Core (src/app.js)"]
+  Core --> Auth["Stateless OAuth 2.1 + PKCE<br/>DCR · AES-256-GCM · Bearer · PAT"]
+  Core --> Edge["Cloudflare Workers (src/worker.js)<br/><10ms CPU · Zero Cold Start"]
+  Core --> Node["Node.js / Docker (src/index.js)<br/>Single Process · Zero Disk"]
+  Core --> Tools["40 GitHub Tools<br/>Read (16) · Plan (3) · Write (18) · Admin (3)"]
+  Tools --> GH["GitHub REST & GraphQL API"]
 ```
 
-Compatibility access remains available:
+- `src/app.js` — Runtime-agnostic Web Fetch MCP JSON-RPC router (`initialize`, `tools/list`, `tools/call`, `/health`).
+- `src/oauth.js` &amp; `src/crypto.js` — Stateless OAuth 2.1 + PKCE S256, RFC 7591 DCR, HKDF + AES-256-GCM token sealing, constant-time comparisons, and GitHub HMAC-SHA256 webhook verification.
+- `src/worker.js` &amp; `src/index.js` — Thin entrypoints for Cloudflare Workers and Node.js HTTP.
+- `src/tools/*` — Modular GitHub tool suites (`read.js`, `write.js`, `pr-verify.js`, `zip.js`).
 
-```text
-valid SERVER_TOKEN
-  -> existing owner GITHUB_TOKEN
-  -> existing tools
-```
+---
 
-The internal MCP child runs only on loopback. The public wrapper removes the owner credentials from the child environment and injects the correct GitHub credential per request.
+## Security
 
-## Maintained upstream components
+- **Protected by default:** OAuth 2.1 PKCE S256, `WWW-Authenticate` discovery, constant-time secret comparison, path traversal and `.env`/private-key blocks, live secret leak detection, SSRF guard on remote URLs, CSP nonce on the approval form, and non-root Docker execution.
+- **No friction on real work:** Lockfiles, custom branch names, repo creation, batch commits, and PR merges run smoothly without arbitrary blocks.
 
-The GitHub login design follows the official `github/github-mcp-server` OAuth patterns.
+### Local Verification
 
-Runtime integration uses maintained Octokit packages:
-
-```text
-@octokit/oauth-app
-@octokit/webhooks
-```
-
-Octokit handles GitHub authorization URLs, code exchange, refresh, revocation, and webhook signature verification.
-
-## Quick start
-
-```bash
-git clone https://github.com/0xheycat/Purr-github-MCP.git
-cd Purr-github-MCP
-npm install
-npm run check
-npm start
-```
-
-The public server starts on `PORT`, default `3000`.
-
-```bash
-curl http://localhost:3000/health
-```
-
-## Authentication modes
-
-### ChatGPT OAuth with GitHub user login
-
-Configure the public OAuth server and a GitHub App. ChatGPT connects to:
-
-```text
-https://<public-host>/mcp
-```
-
-Requested Purr scopes are hierarchical:
-
-```text
-github.read -> github.plan -> github.write -> github.admin
-```
-
-A client requesting `github.admin` receives the complete current tool catalog. GitHub's own user and GitHub App permissions are enforced again when a tool executes.
-
-See [`docs/chatgpt-oauth.md`](docs/chatgpt-oauth.md).
-
-### Legacy owner route
-
-```bash
-SERVER_TOKEN=<private-mcp-token>
-GITHUB_TOKEN=<owner-github-token>
-```
-
-A direct valid `SERVER_TOKEN` continues to use the owner GitHub credential and receives the existing full catalog.
-
-### Direct passthrough clients
-
-The bare server still supports direct GitHub Bearer credentials for trusted internal or local integrations. The hosted OAuth wrapper itself controls access to its loopback child.
-
-## GitHub App endpoints
-
-```text
-GET  /oauth/github/callback
-POST /oauth/github/webhooks
-```
-
-Required GitHub App events:
-
-```text
-github_app_authorization
-installation
-installation_repositories
-```
-
-The full permission matrix for the current tools is in [`docs/github-app-permissions.md`](docs/github-app-permissions.md).
-
-## Core production environment
-
-```bash
-PORT=3000
-HOST=0.0.0.0
-
-SERVER_TOKEN=<existing-private-mcp-token>
-GITHUB_TOKEN=<existing-owner-github-token>
-
-PUBLIC_BASE_URL=https://<public-host>
-OAUTH_RESOURCE_URL=https://<public-host>/mcp
-OAUTH_ISSUER=https://<authorization-host>
-OAUTH_AUTHORIZATION_SERVERS=https://<authorization-host>
-OAUTH_CLIENT_ID=chatgpt-purr-git
-OAUTH_ALLOWED_REDIRECT_URIS=<exact-chatgpt-callback>
-OAUTH_STORE_PATH=/var/lib/purr-github-mcp/oauth-store.json
-
-GITHUB_APP_CLIENT_ID=<github-app-client-id>
-GITHUB_APP_CLIENT_SECRET=<github-app-client-secret>
-GITHUB_APP_CALLBACK_URL=https://<public-host>/oauth/github/callback
-GITHUB_APP_WEBHOOK_SECRET=<github-app-webhook-secret>
-```
-
-Use a persistent volume for `OAUTH_STORE_PATH`. Independent encryption and cookie keys are recommended:
-
-```bash
-OAUTH_ENCRYPTION_KEY=<base64-encoded-32-byte-key>
-OAUTH_COOKIE_KEY=<base64-encoded-32-byte-key>
-OAUTH_SECRET_SOURCE=<independent-secret-source>
-```
-
-Partial GitHub App configuration fails at startup rather than silently downgrading.
-
-## Safety model
-
-Existing controls apply regardless of whether a request uses the owner credential or a GitHub user credential.
-
-### Protected branches
-
-Direct commits are blocked by default on:
-
-```text
-main, master, production, staging, release
-```
-
-### Branch prefixes
-
-New branches must use an approved prefix such as:
-
-```text
-feat/, fix/, docs/, chore/, refactor/, test/, perf/
-```
-
-### Write guards
-
-Write tools enforce repository policy, file-count and byte limits, dangerous-path blocking, secret-like content detection, and operation-specific controls. Large and binary writes remain available only through the bounded tools intended for them.
-
-## Verification
-
-```bash
+```sh
 npm run check
 ```
 
-The suite covers:
+Runs syntax checks, the full `node --test` suite (40-tool parity, OAuth 2.1 PKCE + refresh rotation, HMAC webhooks, pure-JS ZIP extraction, and `<10ms` CF Workers CPU benchmark), and **ProdSeal** production-readiness auditing (`100/100 SHIP READY`).
 
-- ChatGPT PKCE and refresh rotation
-- GitHub callback binding and replay rejection
-- encrypted user credentials and user isolation
-- user-token versus owner-token routing
-- concurrent GitHub refresh serialization
-- signed authorization revocation
-- installation lifecycle tracking
-- scope-filtered tool dispatch
-- legacy compatibility
-- 40-tool smoke parity
-- large commits, annotations, and secret blocking
-
-## Deployment
-
-Docker:
-
-```bash
-docker build -t purr-github-mcp .
-docker run --rm -p 3000:3000 --env-file .env purr-github-mcp
-```
-
-Manufact and process-runner deployments use:
-
-```bash
-npm install --omit=dev
-npm start
-```
-
-See [`docs/manufact.md`](docs/manufact.md) for deployment and [`docs/chatgpt-oauth.md`](docs/chatgpt-oauth.md) for GitHub App setup, acceptance checks, and rollback.
-
-## Repository structure
-
-```text
-Purr-github-MCP/
-├── src/server.js                 # existing GitHub MCP tools and guards
-├── src/oauth-wrapper.js          # public OAuth and routing entrypoint
-├── src/oauth/                    # durable ChatGPT OAuth primitives
-├── src/github-auth/              # GitHub App identity and lifecycle adapter
-├── scripts/                      # OAuth, routing, lifecycle, and smoke tests
-├── docs/                         # architecture, permissions, and deployment
-├── Dockerfile
-├── Procfile
-└── package.json
-```
+---
 
 ## License
 
-MIT
-
----
-
-## Contributing
-
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-7C3AED.svg)](CONTRIBUTING.md)
-[![good first issues](https://img.shields.io/github/issues/0xheycat/Purr-github-MCP/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/0xheycat/Purr-github-MCP/labels/good%20first%20issue)
-
-Contributions are welcome and appreciated! 🐾
-
-- 📖 Read the [Contributing guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md).
-- 🌱 New here? Look for [`good first issue`](https://github.com/0xheycat/Purr-github-MCP/labels/good%20first%20issue).
-- 💬 Ideas & questions → [Discussions](https://github.com/0xheycat/Purr-github-MCP/discussions).
-
----
-
-## Keywords
-
-<sub>`purr-github-mcp` · `mcp` · `model-context-protocol` · `mcp-server` · `github` · `github-api` · `github-app` · `octokit` · `oauth` · `pkce` · `ai-agents` · `coding-agents` · `chatgpt-connector` · `codex` · `nodejs` · `automation` · `pull-requests` · `devtools` · `self-hosted`</sub>
+MIT — © [`0xheycat`](https://github.com/0xheycat)
