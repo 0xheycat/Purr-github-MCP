@@ -50,6 +50,15 @@ export function scopeAllows(grantedScopes, requiredScope) {
   return (grantedScopes ?? []).some((scope) => (SCOPE_RANK.get(scope) ?? -1) >= requiredRank);
 }
 
+export const TOOLS_BY_SCOPE = Object.freeze(
+  OAUTH_SCOPES.reduce((acc, scope) => {
+    acc[scope] = Object.freeze(
+      ALL_TOOLS.filter((tool) => requiredScopeForTool(tool) === scope).map((tool) => tool.name),
+    );
+    return acc;
+  }, {}),
+);
+
 const DECORATED_DEFINITIONS = decorateGithubTools(
   ALL_TOOLS.map(({ name, description, inputSchema, annotations, _meta }) => ({
     name,
