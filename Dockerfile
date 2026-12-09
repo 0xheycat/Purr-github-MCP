@@ -1,16 +1,18 @@
-FROM node:22-alpine
+FROM node:22.14-alpine
 
 WORKDIR /app
 
 COPY package.json ./
-RUN npm install --omit=dev --no-audit --no-fund
-
 COPY src ./src
-COPY scripts ./scripts
 
 ENV NODE_ENV=production
 ENV PORT=3000
 
 EXPOSE 3000
 
-CMD ["npm", "start"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+  CMD sh -c 'wget -qO- "http://[::1]:${PORT:-3000}/health" || exit 1'
+
+USER node
+
+CMD ["node", "src/index.js"]
