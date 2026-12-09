@@ -44,6 +44,65 @@ function parseRepoList(raw) {
     .filter((item) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(item));
 }
 
+function resolveSessionAllowedRepos(input) {
+  const fromSwitches = input.selected_repos === undefined
+    ? []
+    : (Array.isArray(input.selected_repos) ? input.selected_repos : [input.selected_repos])
+      .flatMap((item) => parseRepoList(item));
+  const fromText = parseRepoList(input.allowed_repos);
+  return [...new Set([...fromSwitches, ...fromText])];
+}
+
+const REPO_CACHE_TTL_MS = 60_000;
+const repoListCache = new Map();
+
+async function fetchAvailableRepos(config) {
+  const fallback = config.allowedRepos.map((fullName) => ({ fullName, isPrivate: false }));
+  if (!config.githubToken || config.githubAppConfigured) return fallback;
+
+  const cacheKey = `${config.githubApiBase}:${config.githubToken.slice(0, 12)}:${config.githubToken.length}`;
+  const cached = repoListCache.get(cacheKey);
+  if (cached && cached.exp > Date.now()) return cached.repos;
+
+  try {
+    const res = await fetch(`${config.githubApiBase}/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator`, {
+      signal: AbortSignal.timeout(2_500),
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${config.githubToken}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'purr-github-mcp/2.0',
+      },
+    });
+    if (!res.ok) return fallback;
+    const data = await res.json();
+    if (!Array.isArray(data)) return fallback;
+
+    const allowedSet = config.allowedRepos.length > 0
+      ? new Set(config.allowedRepos.map((r) => r.toLowerCase()))
+      : null;
+    const seen = new Set();
+    const repos = [];
+    for (const item of data) {
+      const fullName = String(item?.full_name ?? '').trim();
+      if (!fullName || seen.has(fullName.toLowerCase())) continue;
+      if (allowedSet && !allowedSet.has(fullName.toLowerCase())) continue;
+      seen.add(fullName.toLowerCase());
+      repos.push({ fullName, isPrivate: Boolean(item?.private) });
+    }
+    for (const item of fallback) {
+      if (!seen.has(item.fullName.toLowerCase())) {
+        seen.add(item.fullName.toLowerCase());
+        repos.push(item);
+      }
+    }
+    repoListCache.set(cacheKey, { exp: Date.now() + REPO_CACHE_TTL_MS, repos });
+    return repos;
+  } catch {
+    return fallback;
+  }
+}
+
 function resolveApprovedScopes(input, requestedScopes) {
   if (input.approved_scopes === undefined) return requestedScopes;
   const rawList = Array.isArray(input.approved_scopes)
@@ -83,7 +142,7 @@ export function htmlResponse(config, status, html, nonce) {
   return new Response(html, {
     status,
     headers: oauthHeaders(config, 'text/html; charset=utf-8', {
-      'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+      'Content-Security-Policy': `default-src 'none'; style-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'`,
     }),
   });
 }
@@ -122,7 +181,7 @@ async function parseFormOrJson(request) {
   const params = new URLSearchParams(text);
   const result = {};
   for (const [key, value] of params.entries()) {
-    if (key === 'approved_scopes') {
+    if (key === 'approved_scopes' || key === 'selected_repos') {
       if (!Array.isArray(result[key])) result[key] = [];
       result[key].push(value);
     } else {
@@ -291,6 +350,7 @@ export async function handleOAuthRequest(request, url, config) {
 
     const nonce = randomToken(16);
     if (request.method === 'GET') {
+      const availableRepos = await fetchAvailableRepos(config);
       return htmlResponse(config, 200, renderApprovalPage({
         actionUrl: `${origin}/oauth/authorize`,
         origin,
@@ -300,6 +360,8 @@ export async function handleOAuthRequest(request, url, config) {
         toolsByScope: TOOLS_BY_SCOPE,
         githubAppConfigured: config.githubAppConfigured,
         accessTtlSeconds: config.accessTtlSeconds,
+        availableRepos,
+        selectedRepos: [],
         allowedReposValue: '',
         errorMessage: '',
         nonce,
@@ -315,9 +377,14 @@ export async function handleOAuthRequest(request, url, config) {
     }
 
     const approvedScopes = resolveApprovedScopes(input, requestedScopes);
-    const sessionAllowedRepos = parseRepoList(input.allowed_repos);
+    const selectedRepoSwitches = input.selected_repos === undefined
+      ? []
+      : (Array.isArray(input.selected_repos) ? input.selected_repos : [input.selected_repos])
+        .flatMap((item) => parseRepoList(item));
+    const sessionAllowedRepos = resolveSessionAllowedRepos(input);
 
     if (approvedScopes.length === 0) {
+      const availableRepos = await fetchAvailableRepos(config);
       return htmlResponse(config, 400, renderApprovalPage({
         actionUrl: `${origin}/oauth/authorize`,
         origin,
@@ -327,6 +394,8 @@ export async function handleOAuthRequest(request, url, config) {
         toolsByScope: TOOLS_BY_SCOPE,
         githubAppConfigured: config.githubAppConfigured,
         accessTtlSeconds: config.accessTtlSeconds,
+        availableRepos,
+        selectedRepos: selectedRepoSwitches,
         allowedReposValue: String(input.allowed_repos ?? ''),
         errorMessage: 'Select at least one permission scope to authorize.',
         nonce,
@@ -355,7 +424,11 @@ export async function handleOAuthRequest(request, url, config) {
       return redirectResponse(config, ghUrl.toString());
     }
 
-    if (!timingSafeEqualText(input.owner_code ?? '', config.oauthOwnerCode)) {
+    const submittedCode = String(input.owner_code ?? '').trim();
+    const codeMatches = timingSafeEqualText(submittedCode, config.oauthOwnerCode)
+      || (Boolean(config.serverToken) && timingSafeEqualText(submittedCode, config.serverToken));
+    if (!codeMatches) {
+      const availableRepos = await fetchAvailableRepos(config);
       return htmlResponse(config, 401, renderApprovalPage({
         actionUrl: `${origin}/oauth/authorize`,
         origin,
@@ -365,6 +438,8 @@ export async function handleOAuthRequest(request, url, config) {
         toolsByScope: TOOLS_BY_SCOPE,
         githubAppConfigured: false,
         accessTtlSeconds: config.accessTtlSeconds,
+        availableRepos,
+        selectedRepos: selectedRepoSwitches,
         allowedReposValue: String(input.allowed_repos ?? ''),
         errorMessage: 'Invalid approval code. Check OAUTH_OWNER_CODE or SERVER_TOKEN.',
         nonce,
