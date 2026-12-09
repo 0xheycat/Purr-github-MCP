@@ -7,21 +7,13 @@ import {
   unsealJson,
   verifyGithubWebhookSignature,
 } from './crypto.js';
-import { normalizeRequestedScopes, OAUTH_SCOPES } from './tools/index.js';
+import { normalizeRequestedScopes, OAUTH_SCOPES, TOOLS_BY_SCOPE } from './tools/index.js';
+import { renderApprovalPage } from './ui.js';
 
 const AUTH_CODE_TTL_MS = 5 * 60 * 1_000;
 const GITHUB_STATE_TTL_MS = 10 * 60 * 1_000;
 const ACCESS_TOKEN_PREFIX = 'purr_at_';
 const REFRESH_TOKEN_PREFIX = 'purr_rt_';
-
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 function validateRedirectUri(value) {
   if (typeof value !== 'string' || value.length === 0 || value.length > 2_000) {
@@ -43,6 +35,26 @@ function validatePkceChallenge(challenge, method) {
   if (typeof challenge !== 'string' || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) {
     throw new Error('code_challenge is invalid.');
   }
+}
+
+function parseRepoList(raw) {
+  return String(raw ?? '')
+    .split(/[ ,\n]+/)
+    .map((item) => item.trim())
+    .filter((item) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(item));
+}
+
+function resolveApprovedScopes(input, requestedScopes) {
+  if (input.approved_scopes === undefined) return requestedScopes;
+  const rawList = Array.isArray(input.approved_scopes)
+    ? input.approved_scopes
+    : [input.approved_scopes];
+  const valid = rawList
+    .map((s) => String(s ?? '').trim())
+    .filter((s) => OAUTH_SCOPES.includes(s));
+  const maxRequestedRank = Math.max(...requestedScopes.map((s) => OAUTH_SCOPES.indexOf(s)));
+  const clamped = [...new Set(valid)].filter((s) => OAUTH_SCOPES.indexOf(s) <= maxRequestedRank);
+  return clamped.sort((a, b) => OAUTH_SCOPES.indexOf(a) - OAUTH_SCOPES.indexOf(b));
 }
 
 export function oauthHeaders(config, contentType, extra = {}) {
@@ -67,7 +79,7 @@ export function jsonResponse(config, status, body, extraHeaders = {}) {
   });
 }
 
-function htmlResponse(config, status, html, nonce) {
+export function htmlResponse(config, status, html, nonce) {
   return new Response(html, {
     status,
     headers: oauthHeaders(config, 'text/html; charset=utf-8', {
@@ -96,47 +108,6 @@ function oauthMasterSecret(config) {
   return config.serverToken || config.githubAppClientSecret || '';
 }
 
-function renderApprovalPage({ actionUrl, params, scopes, errorMessage, nonce }) {
-  const hiddenInputs = Object.entries(params)
-    .filter(([, val]) => val !== undefined && val !== '')
-    .map(([key, val]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(val)}" />`)
-    .join('\n');
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Authorize Purr GitHub MCP</title>
-  <style nonce="${nonce}">
-    body{font-family:system-ui,-apple-system,sans-serif;background:#0b0f19;color:#e5e7eb;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}
-    .card{width:100%;max-width:420px;background:#111827;border:1px solid #1f2937;border-radius:14px;padding:24px;box-sizing:border-box}
-    h1{font-size:1.15rem;margin:0 0 8px}
-    p{font-size:.9rem;color:#9ca3af;margin:0 0 16px;line-height:1.45}
-    .scopes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
-    .badge{background:#1f2937;color:#c4b5fd;padding:4px 10px;border-radius:999px;font-size:.78rem;font-family:monospace}
-    label{display:block;font-size:.82rem;margin-bottom:6px;color:#d1d5db}
-    input[type=password]{width:100%;padding:10px 12px;border-radius:8px;border:1px solid #374151;background:#030712;color:#f9fafb;box-sizing:border-box;margin-bottom:14px}
-    .err{background:#450a0a;color:#fecaca;border:1px solid #991b1b;padding:8px 10px;border-radius:8px;font-size:.82rem;margin-bottom:14px}
-    button{width:100%;padding:10px 14px;border:0;border-radius:8px;background:#7c3aed;color:#fff;font-weight:600;cursor:pointer}
-    button:hover{background:#6d28d9}
-  </style>
-</head>
-<body>
-  <form class="card" method="POST" action="${escapeHtml(actionUrl)}">
-    <h1>Authorize Purr GitHub MCP</h1>
-    <p>Client <strong>${escapeHtml(params.client_id)}</strong> is requesting access to your GitHub MCP server.</p>
-    <div class="scopes">${scopes.map((s) => `<span class="badge">${escapeHtml(s)}</span>`).join('')}</div>
-    ${errorMessage ? `<div class="err">${escapeHtml(errorMessage)}</div>` : ''}
-    ${hiddenInputs}
-    <label for="owner_code">Owner Approval Code</label>
-    <input id="owner_code" name="owner_code" type="password" autocomplete="current-password" required autofocus />
-    <button type="submit">Approve Access</button>
-  </form>
-</body>
-</html>`;
-}
-
 async function parseFormOrJson(request) {
   const contentType = request.headers.get('content-type') ?? '';
   const text = await request.text();
@@ -150,7 +121,14 @@ async function parseFormOrJson(request) {
   }
   const params = new URLSearchParams(text);
   const result = {};
-  for (const [key, value] of params.entries()) result[key] = value;
+  for (const [key, value] of params.entries()) {
+    if (key === 'approved_scopes') {
+      if (!Array.isArray(result[key])) result[key] = [];
+      result[key].push(value);
+    } else {
+      result[key] = value;
+    }
+  }
   return result;
 }
 
@@ -162,11 +140,12 @@ async function safeJson(response) {
   }
 }
 
-async function issueTokens(config, { sub, clientId, resource, scopes, githubToken, githubRefreshToken }) {
+async function issueTokens(config, { sub, clientId, resource, scopes, allowedRepos, githubToken, githubRefreshToken }) {
   const secret = oauthMasterSecret(config);
   const now = Date.now();
   const accessExp = now + config.accessTtlSeconds * 1_000;
   const refreshExp = now + config.refreshTtlSeconds * 1_000;
+  const repoFilter = Array.isArray(allowedRepos) ? allowedRepos : [];
 
   const accessPayload = {
     typ: 'access',
@@ -174,6 +153,7 @@ async function issueTokens(config, { sub, clientId, resource, scopes, githubToke
     cid: clientId,
     res: resource,
     scp: scopes,
+    ar: repoFilter,
     gh: githubToken,
     exp: accessExp,
   };
@@ -183,6 +163,7 @@ async function issueTokens(config, { sub, clientId, resource, scopes, githubToke
     cid: clientId,
     res: resource,
     scp: scopes,
+    ar: repoFilter,
     gh: githubToken,
     ghr: githubRefreshToken ?? '',
     exp: refreshExp,
@@ -218,6 +199,7 @@ export async function verifyOAuthAccessToken(bearer, config) {
       caller: 'oauth',
       subject: payload.sub ?? 'owner',
       scopes: Array.isArray(payload.scp) ? payload.scp : ['github.admin'],
+      allowedRepos: Array.isArray(payload.ar) ? payload.ar : [],
     };
   } catch {
     return null;
@@ -296,18 +278,62 @@ export async function handleOAuthRequest(request, url, config) {
     if (!input || typeof input !== 'object') return jsonResponse(config, 400, { error: 'invalid_request', error_description: 'Malformed request body.' });
 
     let validatedRedirect;
-    let scopes;
+    let requestedScopes;
     try {
       if (input.response_type !== 'code') throw new Error('response_type must be code.');
       if (!input.client_id) throw new Error('client_id is required.');
       validatedRedirect = validateRedirectUri(input.redirect_uri);
       validatePkceChallenge(input.code_challenge, input.code_challenge_method);
-      scopes = normalizeRequestedScopes(input.scope);
+      requestedScopes = normalizeRequestedScopes(input.scope);
     } catch (error) {
       return jsonResponse(config, 400, { error: 'invalid_request', error_description: error.message });
     }
 
-    if (config.githubAppConfigured && request.method === 'GET') {
+    const nonce = randomToken(16);
+    if (request.method === 'GET') {
+      return htmlResponse(config, 200, renderApprovalPage({
+        actionUrl: `${origin}/oauth/authorize`,
+        origin,
+        params: input,
+        requestedScopes,
+        selectedScopes: [],
+        toolsByScope: TOOLS_BY_SCOPE,
+        githubAppConfigured: config.githubAppConfigured,
+        accessTtlSeconds: config.accessTtlSeconds,
+        allowedReposValue: '',
+        errorMessage: '',
+        nonce,
+      }), nonce);
+    }
+
+    if (input.decision === 'deny') {
+      const denied = new URL(validatedRedirect);
+      denied.searchParams.set('error', 'access_denied');
+      denied.searchParams.set('error_description', 'User cancelled authorization.');
+      if (input.state) denied.searchParams.set('state', input.state);
+      return redirectResponse(config, denied.toString());
+    }
+
+    const approvedScopes = resolveApprovedScopes(input, requestedScopes);
+    const sessionAllowedRepos = parseRepoList(input.allowed_repos);
+
+    if (approvedScopes.length === 0) {
+      return htmlResponse(config, 400, renderApprovalPage({
+        actionUrl: `${origin}/oauth/authorize`,
+        origin,
+        params: input,
+        requestedScopes,
+        selectedScopes: [],
+        toolsByScope: TOOLS_BY_SCOPE,
+        githubAppConfigured: config.githubAppConfigured,
+        accessTtlSeconds: config.accessTtlSeconds,
+        allowedReposValue: String(input.allowed_repos ?? ''),
+        errorMessage: 'Select at least one permission scope to authorize.',
+        nonce,
+      }), nonce);
+    }
+
+    if (config.githubAppConfigured) {
       const stateToken = await sealJson(
         {
           clientId: input.client_id,
@@ -315,7 +341,8 @@ export async function handleOAuthRequest(request, url, config) {
           codeChallenge: input.code_challenge,
           state: input.state ?? '',
           resource: input.resource || resource,
-          scopes,
+          scopes: approvedScopes,
+          allowedRepos: sessionAllowedRepos,
           exp: Date.now() + GITHUB_STATE_TTL_MS,
         },
         secret,
@@ -328,23 +355,18 @@ export async function handleOAuthRequest(request, url, config) {
       return redirectResponse(config, ghUrl.toString());
     }
 
-    const nonce = randomToken(16);
-    if (request.method === 'GET') {
-      return htmlResponse(config, 200, renderApprovalPage({
-        actionUrl: `${origin}/oauth/authorize`,
-        params: input,
-        scopes,
-        errorMessage: '',
-        nonce,
-      }), nonce);
-    }
-
     if (!timingSafeEqualText(input.owner_code ?? '', config.oauthOwnerCode)) {
       return htmlResponse(config, 401, renderApprovalPage({
         actionUrl: `${origin}/oauth/authorize`,
+        origin,
         params: input,
-        scopes,
-        errorMessage: 'Invalid approval code.',
+        requestedScopes,
+        selectedScopes: approvedScopes,
+        toolsByScope: TOOLS_BY_SCOPE,
+        githubAppConfigured: false,
+        accessTtlSeconds: config.accessTtlSeconds,
+        allowedReposValue: String(input.allowed_repos ?? ''),
+        errorMessage: 'Invalid approval code. Check OAUTH_OWNER_CODE or SERVER_TOKEN.',
         nonce,
       }), nonce);
     }
@@ -356,7 +378,8 @@ export async function handleOAuthRequest(request, url, config) {
         red: validatedRedirect,
         ch: input.code_challenge,
         res: input.resource || resource,
-        scp: scopes,
+        scp: approvedScopes,
+        ar: sessionAllowedRepos,
         gh: '',
         exp: Date.now() + AUTH_CODE_TTL_MS,
       },
@@ -422,6 +445,7 @@ export async function handleOAuthRequest(request, url, config) {
         ch: stateData.codeChallenge,
         res: stateData.resource,
         scp: stateData.scopes,
+        ar: Array.isArray(stateData.allowedRepos) ? stateData.allowedRepos : [],
         gh: tokenJson.access_token,
         ghr: tokenJson.refresh_token ?? '',
         exp: Date.now() + AUTH_CODE_TTL_MS,
@@ -470,6 +494,7 @@ export async function handleOAuthRequest(request, url, config) {
         clientId: record.cid,
         resource: record.res,
         scopes: record.scp,
+        allowedRepos: record.ar,
         githubToken: record.gh,
         githubRefreshToken: record.ghr,
       });
@@ -517,6 +542,7 @@ export async function handleOAuthRequest(request, url, config) {
         clientId: record.cid,
         resource: record.res,
         scopes: record.scp,
+        allowedRepos: record.ar,
         githubToken,
         githubRefreshToken,
       });

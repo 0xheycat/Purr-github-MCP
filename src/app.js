@@ -1,5 +1,5 @@
 import { loadConfig, resolveOrigin } from './config.js';
-import { randomUuid, timingSafeEqualText } from './crypto.js';
+import { randomToken, randomUuid, timingSafeEqualText } from './crypto.js';
 import {
   decorateGithubInitialize,
   decorateGithubToolResult,
@@ -8,6 +8,7 @@ import {
 } from './mcp-app.js';
 import {
   handleOAuthRequest,
+  htmlResponse,
   isOAuthPath,
   jsonResponse,
   oauthHeaders,
@@ -20,7 +21,9 @@ import {
   scopeAllows,
   TOOL_MAP,
   toolDefinitionsForScopes,
+  TOOLS_BY_SCOPE,
 } from './tools/index.js';
+import { renderRootDashboard } from './ui.js';
 
 export const VERSION = '2.0.0';
 const MCP_PROTOCOL_VERSION = '2024-11-05';
@@ -41,6 +44,13 @@ function parseBearer(request) {
   const header = request.headers.get('authorization') ?? '';
   const match = /^Bearer\s+(.+)$/i.exec(header);
   return match ? match[1].trim() : '';
+}
+
+function mergeAllowedRepos(configAllowed, sessionAllowed) {
+  if (!Array.isArray(sessionAllowed) || sessionAllowed.length === 0) return configAllowed;
+  if (!Array.isArray(configAllowed) || configAllowed.length === 0) return sessionAllowed;
+  const base = new Set(configAllowed.map((r) => r.toLowerCase()));
+  return sessionAllowed.filter((r) => base.has(r.toLowerCase()));
 }
 
 async function authenticateRequest(request, config, origin) {
@@ -75,6 +85,7 @@ async function authenticateRequest(request, config, origin) {
         caller: 'server_token',
         subject: 'owner',
         scopes: ['github.admin'],
+        allowedRepos: [],
       };
     }
     return {
@@ -91,6 +102,7 @@ async function authenticateRequest(request, config, origin) {
     caller: 'passthrough',
     subject: 'passthrough',
     scopes: ['github.admin'],
+    allowedRepos: [],
   };
 }
 
@@ -175,6 +187,18 @@ export async function handleFetch(request, envSource = globalThis.process?.env ?
   }
 
   if (url.pathname === '/' && request.method === 'GET') {
+    const accept = request.headers.get('accept') ?? '';
+    if (accept.includes('text/html')) {
+      const nonce = randomToken(16);
+      return htmlResponse(config, 200, renderRootDashboard({
+        origin,
+        version: VERSION,
+        config,
+        toolsByScope: TOOLS_BY_SCOPE,
+        totalTools: ALL_TOOLS.length,
+        nonce,
+      }), nonce);
+    }
     return jsonResponse(config, 200, {
       name: 'purr-github-mcp',
       version: VERSION,
@@ -263,13 +287,18 @@ export async function handleFetch(request, envSource = globalThis.process?.env ?
     return jsonResponse(config, 400, { error: 'Invalid JSON body.' });
   }
 
+  const effectiveAllowedRepos = mergeAllowedRepos(config.allowedRepos, auth.allowedRepos);
+  const effectiveConfig = effectiveAllowedRepos === config.allowedRepos
+    ? config
+    : Object.freeze({ ...config, allowedRepos: effectiveAllowedRepos });
+
   const ctx = {
     githubToken: auth.githubToken,
     caller: auth.caller,
     subject: auth.subject,
     scopes: auth.scopes,
     origin,
-    config,
+    config: effectiveConfig,
   };
 
   const rpcResponse = await handleRpcMessage(body, ctx);
