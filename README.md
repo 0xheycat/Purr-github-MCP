@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Purr GitHub MCP" width="560" />
+  <img src="assets/logo.jpg" alt="Purr GitHub MCP" width="680" />
 </p>
 
 <p align="center">

@@ -141,12 +141,25 @@ async function parseFormOrJson(request) {
   const contentType = request.headers.get('content-type') ?? '';
   const text = await request.text();
   if (contentType.includes('application/json')) {
-    return text ? JSON.parse(text) : {};
+    if (!text) return {};
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
   }
   const params = new URLSearchParams(text);
   const result = {};
   for (const [key, value] of params.entries()) result[key] = value;
   return result;
+}
+
+async function safeJson(response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
 }
 
 async function issueTokens(config, { sub, clientId, resource, scopes, githubToken, githubRefreshToken }) {
@@ -253,6 +266,7 @@ export async function handleOAuthRequest(request, url, config) {
 
   if (request.method === 'POST' && url.pathname === '/oauth/register') {
     const body = await parseFormOrJson(request);
+    if (!body || typeof body !== 'object') return jsonResponse(config, 400, { error: 'invalid_request', error_description: 'Malformed JSON body.' });
     const redirectUris = Array.isArray(body.redirect_uris) ? body.redirect_uris.map(validateRedirectUri) : [];
     const clientId = typeof body.client_id === 'string' && body.client_id.trim()
       ? body.client_id.trim()
@@ -279,6 +293,7 @@ export async function handleOAuthRequest(request, url, config) {
     const input = request.method === 'GET'
       ? Object.fromEntries(url.searchParams.entries())
       : await parseFormOrJson(request);
+    if (!input || typeof input !== 'object') return jsonResponse(config, 400, { error: 'invalid_request', error_description: 'Malformed request body.' });
 
     let validatedRedirect;
     let scopes;
@@ -380,7 +395,7 @@ export async function handleOAuthRequest(request, url, config) {
         redirect_uri: `${origin}/oauth/github/callback`,
       }),
     });
-    const tokenJson = await tokenRes.json();
+    const tokenJson = await safeJson(tokenRes);
     if (!tokenRes.ok || !tokenJson?.access_token) {
       return jsonResponse(config, 502, {
         error: 'server_error',
@@ -396,7 +411,7 @@ export async function handleOAuthRequest(request, url, config) {
         'User-Agent': 'purr-github-mcp/2.0',
       },
     });
-    const userJson = await userRes.json();
+    const userJson = await safeJson(userRes);
     const subject = userJson?.login ? `github:${userJson.login}` : 'github:user';
 
     const code = await sealJson(
@@ -424,6 +439,7 @@ export async function handleOAuthRequest(request, url, config) {
     const secret = oauthMasterSecret(config);
     if (!secret) return jsonResponse(config, 503, { error: 'server_error', error_description: 'OAuth is not configured.' });
     const body = await parseFormOrJson(request);
+    if (!body || typeof body !== 'object') return jsonResponse(config, 400, { error: 'invalid_request', error_description: 'Malformed request body.' });
     const grantType = body.grant_type;
 
     if (grantType === 'authorization_code') {
@@ -489,7 +505,7 @@ export async function handleOAuthRequest(request, url, config) {
             refresh_token: githubRefreshToken,
           }),
         });
-        const refreshed = await refreshRes.json();
+        const refreshed = await safeJson(refreshRes);
         if (refreshRes.ok && refreshed?.access_token) {
           githubToken = refreshed.access_token;
           githubRefreshToken = refreshed.refresh_token ?? githubRefreshToken;
