@@ -61,6 +61,8 @@ export function renderApprovalPage({
   toolsByScope,
   githubAppConfigured,
   accessTtlSeconds = 3600,
+  availableRepos = [],
+  selectedRepos = [],
   allowedReposValue = '',
   errorMessage = '',
   nonce,
@@ -71,7 +73,7 @@ export function renderApprovalPage({
   const offeredScopes = allOrdered.filter((_, idx) => idx <= (maxRank >= 0 ? maxRank : 3));
 
   const hiddenInputs = Object.entries(params)
-    .filter(([key, val]) => val !== undefined && val !== '' && !['owner_code', 'approved_scopes', 'allowed_repos', 'decision'].includes(key))
+    .filter(([key, val]) => val !== undefined && val !== '' && !['owner_code', 'approved_scopes', 'allowed_repos', 'selected_repos', 'decision'].includes(key))
     .map(([key, val]) => `<input type="hidden" name="${escapeHtml(key)}" value="${escapeHtml(val)}" />`)
     .join('\n');
 
@@ -105,6 +107,26 @@ export function renderApprovalPage({
 
   const clientDisplay = params.client_id || 'Assistant';
   const redirectDisplay = safeHost(params.redirect_uri || '');
+  const selectedRepoSet = new Set((selectedRepos ?? []).map((r) => String(r).toLowerCase()));
+  const hasSelectedRepos = selectedRepoSet.size > 0 || Boolean(String(allowedReposValue ?? '').trim());
+  const repoCountLabel = selectedRepoSet.size > 0
+    ? `${selectedRepoSet.size} selected`
+    : (availableRepos.length > 0 ? `All (${availableRepos.length} repos)` : 'All repositories');
+  const repoPickerItems = availableRepos.map((repo) => {
+    const fullName = typeof repo === 'string' ? repo : repo.fullName;
+    const isPrivate = typeof repo === 'object' && Boolean(repo.isPrivate);
+    const isChecked = selectedRepoSet.has(fullName.toLowerCase());
+    return `<label class="repo-item">
+              <span class="repo-meta">
+                <span class="repo-name">${escapeHtml(fullName)}</span>
+                <span class="repo-badge${isPrivate ? ' priv' : ''}">${isPrivate ? 'Private' : 'Public'}</span>
+              </span>
+              <span class="switch">
+                <input type="checkbox" name="selected_repos" value="${escapeHtml(fullName)}" ${isChecked ? 'checked' : ''} />
+                <span class="slider"></span>
+              </span>
+            </label>`;
+  }).join('\n');
 
   return `<!doctype html>
 <html lang="en">
@@ -236,6 +258,48 @@ export function renderApprovalPage({
       color:var(--text);font-size:14px;padding:2px 0;font-family:inherit;
     }
     .field-row input::placeholder{color:var(--muted)}
+    .repo-picker{border-bottom:1px solid var(--line-soft)}
+    .repo-picker:last-child{border-bottom:0}
+    .repo-summary{
+      list-style:none;cursor:pointer;user-select:none;
+      padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+    }
+    .repo-summary::-webkit-details-marker{display:none}
+    .repo-summary-main{min-width:0;flex:1}
+    .repo-summary-title{font-size:13.5px;font-weight:500;color:var(--text);display:flex;align-items:center;gap:6px}
+    .repo-summary-sub{font-size:11.5px;color:var(--sub);margin-top:2px}
+    .repo-summary-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+    .repo-pill{
+      font-size:11px;color:var(--sub);background:rgba(255,255,255,.06);
+      border:1px solid var(--line-soft);padding:3px 8px;border-radius:999px;
+    }
+    .repo-chev{color:var(--muted);font-size:12px;transition:transform .16s ease}
+    .repo-picker[open] .repo-chev{transform:rotate(180deg)}
+    .repo-dropdown{border-top:1px solid var(--line-soft);background:rgba(0,0,0,.16)}
+    .repo-list{max-height:210px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+    .repo-item{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      padding:9px 14px;border-bottom:1px solid var(--line-soft);cursor:pointer;
+    }
+    .repo-item:last-child{border-bottom:0}
+    .repo-item:hover{background:rgba(255,255,255,.03)}
+    .repo-meta{min-width:0;flex:1;display:flex;align-items:center;gap:6px}
+    .repo-name{
+      font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+      color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    }
+    .repo-badge{
+      font-size:10px;color:var(--muted);background:rgba(255,255,255,.05);
+      border:1px solid var(--line-soft);padding:1px 6px;border-radius:999px;flex-shrink:0;
+    }
+    .repo-badge.priv{color:var(--amber);border-color:rgba(255,159,10,.28);background:rgba(255,159,10,.1)}
+    .repo-custom{padding:10px 14px;border-top:1px solid var(--line-soft)}
+    .repo-custom label{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:4px}
+    .repo-custom input{
+      width:100%;border:0;outline:0;background:transparent;
+      color:var(--text);font-size:13.5px;padding:2px 0;font-family:inherit;
+    }
+    .repo-custom input::placeholder{color:var(--muted)}
     .meta-details{margin-bottom:16px}
     .meta-details summary{
       font-size:12px;color:var(--sub);cursor:pointer;padding:2px 4px;user-select:none;
@@ -298,10 +362,25 @@ export function renderApprovalPage({
       <div class="group">${scopeRows}</div>
 
       <div class="group">
-        <div class="field-row">
-          <label for="allowed_repos">Repositories <span>Optional</span></label>
-          <input id="allowed_repos" name="allowed_repos" type="text" placeholder="All repositories (or owner/repo)" value="${escapeHtml(allowedReposValue)}" />
-        </div>
+        <details class="repo-picker"${hasSelectedRepos ? ' open' : ''}>
+          <summary class="repo-summary">
+            <div class="repo-summary-main">
+              <div class="repo-summary-title">Repositories <span class="count">Optional</span></div>
+              <div class="repo-summary-sub">Leave off for all repos, or toggle specific repositories</div>
+            </div>
+            <div class="repo-summary-right">
+              <span class="repo-pill">${escapeHtml(repoCountLabel)}</span>
+              <span class="repo-chev" aria-hidden="true">▾</span>
+            </div>
+          </summary>
+          <div class="repo-dropdown">
+            ${repoPickerItems ? `<div class="repo-list">${repoPickerItems}</div>` : ''}
+            <div class="repo-custom">
+              <label for="allowed_repos">Custom repositories <span>Comma-separated</span></label>
+              <input id="allowed_repos" name="allowed_repos" type="text" placeholder="All repositories (or owner/repo)" value="${escapeHtml(allowedReposValue)}" />
+            </div>
+          </div>
+        </details>
         ${githubAppConfigured ? '' : `
         <div class="field-row">
           <label for="owner_code">Passcode <span>Keychain autofill</span></label>

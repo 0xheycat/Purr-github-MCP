@@ -18,19 +18,19 @@ function splitCsv(raw) {
 }
 
 export function loadConfig(envSource = globalThis.process?.env ?? {}) {
-  const serverToken = readEnv(envSource, 'SERVER_TOKEN');
-  const githubToken = readEnv(envSource, 'GITHUB_TOKEN');
-  const publicBaseUrl = readEnv(envSource, 'PUBLIC_BASE_URL').replace(/\/+$/, '');
-  const githubAppClientId = readEnv(envSource, 'GITHUB_APP_CLIENT_ID');
-  const githubAppClientSecret = readEnv(envSource, 'GITHUB_APP_CLIENT_SECRET');
-  const githubAppWebhookSecret = readEnv(envSource, 'GITHUB_APP_WEBHOOK_SECRET');
+  const serverToken = readEnv(envSource, 'SERVER_TOKEN').trim();
+  const githubToken = readEnv(envSource, 'GITHUB_TOKEN').trim();
+  const publicBaseUrl = readEnv(envSource, 'PUBLIC_BASE_URL').trim().replace(/\/+$/, '');
+  const githubAppClientId = readEnv(envSource, 'GITHUB_APP_CLIENT_ID').trim();
+  const githubAppClientSecret = readEnv(envSource, 'GITHUB_APP_CLIENT_SECRET').trim();
+  const githubAppWebhookSecret = readEnv(envSource, 'GITHUB_APP_WEBHOOK_SECRET').trim();
 
   return Object.freeze({
     host: readEnv(envSource, 'HOST', '0.0.0.0'),
     port: readInt(envSource, 'PORT', 3000),
     serverToken,
     githubToken,
-    oauthOwnerCode: readEnv(envSource, 'OAUTH_OWNER_CODE') || serverToken,
+    oauthOwnerCode: readEnv(envSource, 'OAUTH_OWNER_CODE').trim() || serverToken,
     publicBaseUrl,
     githubApiBase: readEnv(envSource, 'GITHUB_API_BASE', 'https://api.github.com').replace(/\/+$/, ''),
     corsOrigin: readEnv(envSource, 'CORS_ORIGIN', '*'),
